@@ -1177,11 +1177,38 @@ async function saveSettings(values) {
   const { error } = await sb.from("sby_settings").upsert(rows);
   if (error) throw new Error(error.message);
 }
+async function compressImage(file) {
+  if (!/^image\/(jpeg|png|webp|bmp)$/.test(file.type || "")) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error("gambar tidak bisa dibaca"));
+      i.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const base = (file.name || "gambar").replace(/\.[^.]*$/, "");
+    return new File([blob], base + ".jpg", { type: "image/jpeg" });
+  } catch (e) {
+    return file;
+  } finally { URL.revokeObjectURL(url); }
+}
 async function uploadToStorage(file, folder) {
-  if (isDemo()) return URL.createObjectURL(file);
-  const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const toUpload = await compressImage(file);
+  if (isDemo()) return URL.createObjectURL(toUpload);
+  const safe = toUpload.name.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = folder + "/" + Date.now() + "-" + safe;
-  const { error } = await sb.storage.from("sby-media").upload(path, file, { upsert: false });
+  const { error } = await sb.storage.from("sby-media").upload(path, toUpload, { upsert: false, contentType: toUpload.type || undefined });
   if (error) throw new Error("Unggah gagal: " + error.message);
   const { data } = sb.storage.from("sby-media").getPublicUrl(path);
   return data.publicUrl;
