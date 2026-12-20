@@ -2111,6 +2111,7 @@ function pageDashboard() {
     body = '<div class="dash-stats">' +
       '<div class="dash-stat"><b>' + d.members.length + '</b>Total Anggota</div>' +
       '<div class="dash-stat"><b>' + cities.filter((c) => groups[c].length).length + '</b>Kelompok Terwakili</div></div>';
+    if (isAdmin()) body += '<div style="display:flex;justify-content:flex-end;margin:.2rem 0 1rem"><button class="btn btn-amber btn-sm" id="btn-export-members-dash" type="button">Ekspor Excel Anggota</button></div>';
     if (!d.members.length) body += emptyBox("Belum ada anggota", "Anggota yang sudah disetujui pengurus akan tampil di sini.");
     else {
       body += '<div class="card"><h3>Anggota per SMK Negeri &amp; Swasta</h3><p class="muted">Klik kelompok untuk melihat daftar anggotanya.</p>' +
@@ -2897,7 +2898,15 @@ document.addEventListener("click", async (e) => {
     }
 
     if (t.id === "btn-import-template") { downloadImportTemplate(); return; }
-    if (t.id === "btn-export-members") { exportMembersExcel(); return; }
+    if (t.id === "btn-export-members" || t.id === "btn-export-members-dash") {
+      (async () => {
+        try {
+          if (!state.admin.loaded) { toast("Memuat data anggota…"); await loadAdminData(); }
+          exportMembersExcel();
+        } catch (e) { toast("Gagal memuat data anggota: " + e.message); }
+      })();
+      return;
+    }
     if (t.id === "btn-import-members") { const f = $("#import-members-file"); if (f) f.click(); return; }
     if (t.id === "btn-import-confirm") { t.disabled = true; await runImportMembers(); return; }
     if (t.id === "btn-demo-member") {
