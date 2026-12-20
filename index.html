@@ -2462,10 +2462,11 @@ function entityFormHTML(table, item) {
 
 function adminAnggota() {
   const list = state.admin.profiles;
-  const importBox = '<div class="card" style="margin-bottom:1rem"><h3>Import Anggota dari Excel / CSV</h3>' +
+  const importBox = '<div class="card" style="margin-bottom:1rem"><h3>Import / Ekspor Anggota Excel / CSV</h3>' +
     '<p class="muted" style="margin:.45rem 0 1rem">Import hanya memperbarui anggota yang <b>sudah daftar</b> di Portal Anggota (dicocokkan dari email) lalu statusnya disetujui. Email yang belum terdaftar dilaporkan agar diminta daftar dulu; import tidak membuat akun login.</p>' +
     '<div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn-soft btn-sm" id="btn-import-template" type="button">Unduh Template Excel</button>' +
     '<button class="btn btn-pine btn-sm" id="btn-import-members" type="button">Import Anggota</button>' +
+    '<button class="btn btn-amber btn-sm" id="btn-export-members" type="button"' + (list.length ? "" : " disabled") + '>Ekspor Excel (' + list.length + ')</button>' +
     '<input type="file" id="import-members-file" accept=".xls,.xlsx,.csv" hidden></div>' +
     '<p class="muted" style="font-size:.85rem;margin-top:.7rem">Kolom: Nama, Email, Sekolah, Kabupaten/Kota, Nomor WhatsApp, NIP. Format .xls, .xlsx, atau .csv.</p></div>';
   if (!list.length) return importBox + emptyBox("Belum ada anggota", "Anggota yang daftar lewat Portal akan tampil di sini untuk diverifikasi.");
@@ -2579,6 +2580,82 @@ function downloadImportTemplate() {
     downloadFile("template-import-anggota-mgmp.csv", IMPORT_HEADERS.join(",") + "\n", "text/csv;charset=utf-8");
   }
   toast("Template diunduh.");
+}
+const EXPORT_HEADERS = ["No", "Nama", "Email", "Sekolah", "Kabupaten/Kota", "Nomor WhatsApp", "NIP/NUPTK", "Status", "Peran", "Nomor Anggota", "Tanggal Daftar"];
+function exportDateStamp() {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const get = (t) => (parts.find((p) => p.type === t) || {}).value || "";
+  return get("year") + get("month") + get("day");
+}
+function exportRegDate(v) {
+  if (!v) return "";
+  const d = new Date(v);
+  if (isNaN(d)) return String(v).slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+function exportStatusLabel(status) {
+  if (status === "approved") return "Terverifikasi";
+  if (status === "rejected") return "Ditolak";
+  if (status === "pending") return "Menunggu verifikasi";
+  return String(status || "");
+}
+function exportMemberRows() {
+  const list = (state.admin.profiles || []).slice().sort((a, b) =>
+    String(a.name || a.email || "").localeCompare(String(b.name || b.email || ""), "id", { sensitivity: "base" }));
+  return list.map((p, i) => [
+    i + 1,
+    String(p.name || ""),
+    String(p.email || ""),
+    String(p.school || ""),
+    String(p.city || ""),
+    String(p.phone || ""),
+    String(p.nip || ""),
+    exportStatusLabel(p.status),
+    p.role === "admin" ? "Pengelola" : "Anggota",
+    p.status === "approved" ? memberCardNo(p) : "",
+    exportRegDate(p.created_at)
+  ]);
+}
+function exportMembersExcel() {
+  const rows = exportMemberRows();
+  if (!rows.length) { toast("Belum ada anggota untuk diekspor."); return; }
+  const base = "anggota-mgmp-surabaya-" + exportDateStamp();
+  const aoa = [EXPORT_HEADERS].concat(rows);
+  try {
+    if (!window.XLSX) throw new Error("Pustaka Excel gagal dimuat.");
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = [{ wch: 6 }, { wch: 32 }, { wch: 36 }, { wch: 34 }, { wch: 20 }, { wch: 20 }, { wch: 24 }, { wch: 20 }, { wch: 14 }, { wch: 28 }, { wch: 16 }];
+    ws["!rows"] = [{ hpt: 22 }];
+    ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: EXPORT_HEADERS.length - 1 } }) };
+    EXPORT_HEADERS.forEach((h, c) => {
+      const cell = ws[XLSX.utils.encode_cell({ r: 0, c })];
+      if (cell) cell.s = { font: { bold: true } };
+    });
+    /* WA & NIP/NUPTK paksa teks agar nol di depan tidak hilang. */
+    rows.forEach((row, r) => {
+      [5, 6].forEach((c) => {
+        const addr = XLSX.utils.encode_cell({ r: r + 1, c });
+        if (ws[addr]) { ws[addr].t = "s"; ws[addr].v = String(row[c] || ""); ws[addr].z = "@"; }
+      });
+    });
+    XLSX.utils.book_append_sheet(wb, ws, "Anggota");
+    XLSX.writeFile(wb, base + ".xlsx");
+    toast(rows.length + " anggota diekspor ke Excel.");
+  } catch (e) {
+    /* Cadangan: CSV yang rapi dibuka Excel (pemisah titik koma).
+       WA/NIP ditulis ="..." agar nol di depan tidak hilang. */
+    const csvCell = (v, forceText) => {
+      const text = String(v == null ? "" : v);
+      if (forceText && text) return '="' + text.replace(/"/g, '""') + '"';
+      return '"' + text.replace(/"/g, '""') + '"';
+    };
+    const csv = "\uFEFF" + aoa.map((row, r) =>
+      row.map((v, c) => csvCell(v, r > 0 && (c === 5 || c === 6))).join(";")
+    ).join("\r\n") + "\r\n";
+    downloadFile(base + ".csv", csv, "text/csv;charset=utf-8");
+    toast(rows.length + " anggota diekspor ke CSV (Excel).");
+  }
 }
 function previewImport(parsed, fileName) {
   const byEmail = new Map(state.admin.profiles.map((p) => [String(p.email || "").toLowerCase(), p]));
@@ -2820,6 +2897,7 @@ document.addEventListener("click", async (e) => {
     }
 
     if (t.id === "btn-import-template") { downloadImportTemplate(); return; }
+    if (t.id === "btn-export-members") { exportMembersExcel(); return; }
     if (t.id === "btn-import-members") { const f = $("#import-members-file"); if (f) f.click(); return; }
     if (t.id === "btn-import-confirm") { t.disabled = true; await runImportMembers(); return; }
     if (t.id === "btn-demo-member") {
