@@ -1901,14 +1901,14 @@ async function drawMemberCard(canvas, profile, side) {
   ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
   ctx.fillText("NAMA ANGGOTA", tx, 230);
   ctx.fillStyle = "#ffffff";
-  const nameFit = fitCardText(ctx, profile.name || "-", tw, 2, 42, 30, "800", "Sora, sans-serif");
+  const nameFit = fitCardText(ctx, profile.name || "-", tw, 3, 36, 23, "800", "Sora, sans-serif");
   let y = 230 + nameFit.size + 6;
   nameFit.lines.forEach((l) => { ctx.fillText(l, tx, y); y += nameFit.lineHeight; });
   y += 8;
   ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
   ctx.fillText("SEKOLAH", tx, y); y += 6;
   ctx.fillStyle = "#ffffff";
-  const schoolFit = fitCardText(ctx, profile.school || "-", tw, 2, 27, 21, "600", "'Plus Jakarta Sans', sans-serif");
+  const schoolFit = fitCardText(ctx, profile.school || "-", tw, 2, 24, 19, "600", "'Plus Jakarta Sans', sans-serif");
   y += schoolFit.size;
   schoolFit.lines.forEach((l) => { ctx.fillText(l, tx, y); y += schoolFit.lineHeight; });
   y += 8;
@@ -1926,7 +1926,7 @@ async function drawMemberCard(canvas, profile, side) {
     ctx.font = "800 " + pillSize + "px 'Plus Jakarta Sans', sans-serif";
   }
   const pillW = Math.min(tw, ctx.measureText(no).width + 44);
-  const pillY = Math.max(500, Math.min(y + 14, 536));
+  const pillY = 548;
   ctx.fillStyle = "#f97316"; roundRectPath(ctx, tx, pillY, pillW, 52, 16); ctx.fill();
   ctx.fillStyle = "#0a1f44";
   ctx.fillText(no, tx + 22, pillY + 35);
