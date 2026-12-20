@@ -2023,7 +2023,11 @@ function pageVerifikasi() {
     "</div></div></section>";
 }
 
-/* ================= Dashboard Anggota per Kabupaten/Kota ================= */
+/* ================= Dashboard Anggota per SMK Negeri & Swasta ================= */
+function schoolGroup(school) {
+  const t = String(school || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  return (/\bNEGERI\b/.test(t) || /^SMKN\b/.test(t) || /^SMK N\b/.test(t) || /\bSMKN\s*\d/.test(t)) ? "SMK Negeri" : "SMK Swasta";
+}
 async function loadDashboard() {
   const d = state.dashboard;
   if (d.status === "loading" || d.status === "ready") return;
@@ -2050,19 +2054,16 @@ function pageDashboard() {
   } else if (d.status === "missing") {
     body = '<div class="note note-warn">Dashboard belum aktif. Pengelola perlu menjalankan <b>sql-dashboard-anggota.sql</b> sekali di Supabase SQL Editor (tab query baru), lalu muat ulang halaman ini.</div>';
   } else {
-    const groups = {};
-    d.members.forEach((m) => {
-      const city = String(m.city || "").trim() || "Belum diisi";
-      (groups[city] = groups[city] || []).push(m);
-    });
-    const cities = Object.keys(groups).sort((a, b) => groups[b].length - groups[a].length || a.localeCompare(b));
-    const max = cities.length ? groups[cities[0]].length : 1;
+    const groups = { "SMK Negeri": [], "SMK Swasta": [] };
+    d.members.forEach((m) => { groups[schoolGroup(m.school)].push(m); });
+    const cities = ["SMK Negeri", "SMK Swasta"];
+    const max = Math.max(1, groups["SMK Negeri"].length, groups["SMK Swasta"].length);
     body = '<div class="dash-stats">' +
       '<div class="dash-stat"><b>' + d.members.length + '</b>Total Anggota</div>' +
-      '<div class="dash-stat"><b>' + cities.length + '</b>Kabupaten/Kota Terwakili</div></div>';
+      '<div class="dash-stat"><b>' + cities.filter((c) => groups[c].length).length + '</b>Kelompok Terwakili</div></div>';
     if (!d.members.length) body += emptyBox("Belum ada anggota", "Anggota yang sudah disetujui pengurus akan tampil di sini.");
     else {
-      body += '<div class="card"><h3>Anggota per Kabupaten/Kota</h3><p class="muted">Klik kabupaten/kota untuk melihat daftar anggotanya.</p>' +
+      body += '<div class="card"><h3>Anggota per SMK Negeri &amp; Swasta</h3><p class="muted">Klik kelompok untuk melihat daftar anggotanya.</p>' +
         cities.map((c) => '<button type="button" class="dash-row' + (d.city === c ? " on" : "") + '" data-dash-city="' + esc(c) + '">' +
           '<span>' + esc(c) + '</span><span class="dash-bar"><i style="width:' + Math.max(4, Math.round(groups[c].length / max * 100)) + '%"></i></span><b>' + groups[c].length + '</b></button>').join("") + "</div>";
       if (d.city && groups[d.city]) body += '<div class="card" style="margin-top:1rem"><h3>' + esc(d.city) + ' (' + groups[d.city].length + ' anggota)</h3><div class="dash-list">' +
@@ -2070,7 +2071,7 @@ function pageDashboard() {
           .map((m) => '<div><b>' + esc(m.name || "-") + '</b><br><span class="muted">' + esc(m.school || "-") + "</span></div>").join("") + "</div></div>";
     }
   }
-  return pageHero("Dashboard Anggota", "Anggota per Kabupaten/Kota", "Sebaran anggota MGMP Informatika SMK Surabaya yang sudah terdaftar dan disetujui.") +
+  return pageHero("Dashboard Anggota", "Anggota per SMK Negeri & Swasta", "Sebaran anggota MGMP Informatika SMK Surabaya dari SMK Negeri dan SMK Swasta yang sudah terdaftar dan disetujui.") +
     '<section class="block"><div class="wrap">' + body + "</div></section>";
 }
 
@@ -3135,21 +3136,20 @@ function chatAnswer(raw) {
   if (has("sertifikat"))
     return { text: "Sertifikat digital diterbitkan pengurus untuk peserta kegiatan yang ditandai hadir. Setelah terbit, sertifikat bisa dilihat dan diunduh di Portal Anggota pada riwayat kegiatan Anda.", actions: [{ label: "Buka Portal Anggota", page: "portal" }, { label: "Lihat Kegiatan", page: "kegiatan" }] };
 
-  /* dashboard / jumlah anggota / kota */
-  if (has("dashboard", "jumlah anggota", "berapa anggota", "anggota per", "sebaran", "kabupaten", "kota mana", "anggota dari")) {
+  /* dashboard / jumlah anggota / negeri-swasta */
+  if (has("dashboard", "jumlah anggota", "berapa anggota", "anggota per", "sebaran", "negeri", "swasta", "anggota dari")) {
     const d = state.dashboard || {};
     let text;
     if (d.status === "ready" && d.members.length) {
-      const groups = {};
-      d.members.forEach((m) => { const c = String(m.city || "").trim() || "Belum diisi"; groups[c] = (groups[c] || 0) + 1; });
-      const cities = Object.keys(groups).sort((a, b) => groups[b] - groups[a] || a.localeCompare(b));
-      text = "Saat ini ada " + d.members.length + " anggota terdaftar yang sudah disetujui, tersebar di " + cities.length + " kabupaten/kota.\n\nTerbanyak:\n" +
-        cities.slice(0, 5).map((c) => "• " + c + ": " + groups[c] + " anggota").join("\n") +
-        "\n\nKlik kabupaten/kota di halaman Dashboard Anggota untuk melihat nama dan sekolah anggotanya.";
+      const groups = { "SMK Negeri": 0, "SMK Swasta": 0 };
+      d.members.forEach((m) => { groups[schoolGroup(m.school)]++; });
+      text = "Saat ini ada " + d.members.length + " anggota terdaftar yang sudah disetujui.\n\n" +
+        ["SMK Negeri", "SMK Swasta"].map((c) => "• " + c + ": " + groups[c] + " anggota").join("\n") +
+        "\n\nKlik kelompok di halaman Dashboard Anggota untuk melihat nama dan sekolah anggotanya.";
     } else {
       const total = state.stats && state.stats.members;
       text = (total ? "Saat ini tercatat " + total + " anggota yang sudah disetujui pengurus. " : "") +
-        "Sebaran anggota per kabupaten/kota bisa dilihat di menu Dashboard Anggota: total anggota, grafik per kota, dan daftar nama + sekolah tiap kota.";
+        "Sebaran anggota per SMK Negeri & Swasta bisa dilihat di menu Dashboard Anggota: total anggota, grafik per kelompok, dan daftar nama + sekolah tiap kelompok.";
     }
     return { text, actions: [{ label: "Buka Dashboard Anggota", page: "dashboard" }] };
   }
@@ -3242,7 +3242,7 @@ function chatAsk(question) {
   typing.className = "chat-msg bot typing";
   typing.textContent = "Mengetik…";
   if (box) { box.appendChild(typing); chatScroll(); }
-  if (/dashboard|anggota per|sebaran|kabupaten/i.test(text) && state.dashboard.status === "idle") loadDashboard();
+  if (/dashboard|anggota per|sebaran|negeri|swasta/i.test(text) && state.dashboard.status === "idle") loadDashboard();
   setTimeout(() => {
     typing.remove();
     const ans = chatAnswer(text);
