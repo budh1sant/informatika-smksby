@@ -1789,6 +1789,39 @@ function wrapCardText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
   lines.slice(0, maxLines || 2).forEach((l, i) => ctx.fillText(l, x, y + i * lineHeight));
   return Math.min(lines.length, maxLines || 2);
 }
+function splitCardLines(ctx, text, maxWidth) {
+  const words = String(text || "").split(/\s+/).filter(Boolean);
+  const lines = []; let line = "";
+  words.forEach((word) => {
+    const test = line ? line + " " + word : word;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; }
+    else line = test;
+  });
+  if (line) lines.push(line);
+  return lines.length ? lines : ["-"];
+}
+/* Kecilkan font sampai teks muat maxLines; bila tetap lebih, baris
+   terakhir dipotong dengan elipsis agar tidak menumpuk field lain. */
+function fitCardText(ctx, text, maxWidth, maxLines, startSize, minSize, weight, family) {
+  let size = startSize, lines = [];
+  while (size >= minSize) {
+    ctx.font = weight + " " + size + "px " + family;
+    lines = splitCardLines(ctx, text, maxWidth);
+    const widest = Math.max.apply(null, lines.map((l) => ctx.measureText(l).width));
+    if (lines.length <= maxLines && widest <= maxWidth) break;
+    size -= 2;
+  }
+  if (size < minSize) size = minSize;
+  ctx.font = weight + " " + size + "px " + family;
+  lines = splitCardLines(ctx, text, maxWidth);
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[maxLines - 1];
+    while (last.length > 1 && ctx.measureText(last + "\u2026").width > maxWidth) last = last.slice(0, -1).trim();
+    lines[maxLines - 1] = last + "\u2026";
+  }
+  return { lines: lines, size: size, lineHeight: Math.round(size * 1.14) };
+}
 function drawCardBase(ctx, W, H) {
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, "#0a1f44"); grad.addColorStop(0.62, "#1e40af"); grad.addColorStop(1, "#2563eb");
@@ -1862,26 +1895,43 @@ async function drawMemberCard(canvas, profile, side) {
   }
   ctx.restore();
   ctx.strokeStyle = "#f97316"; ctx.lineWidth = 6; roundRectPath(ctx, px, py, pw, ph, 28); ctx.stroke();
-  const tx = 338;
-  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 23px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText("NAMA ANGGOTA", tx, 240);
-  ctx.fillStyle = "#ffffff"; ctx.font = "800 45px Sora, sans-serif";
-  const nameLines = wrapCardText(ctx, profile.name || "-", tx, 290, 430, 50, 2);
-  let y = 290 + nameLines * 50 + 20;
-  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText("SEKOLAH", tx, y); y += 38;
-  ctx.fillStyle = "#ffffff"; ctx.font = "600 30px 'Plus Jakarta Sans', sans-serif";
-  y += wrapCardText(ctx, profile.school || "-", tx, y, 430, 36, 2) * 36 + 16;
-  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText("KOTA", tx, y); y += 38;
-  ctx.fillStyle = "#ffffff"; ctx.font = "600 30px 'Plus Jakarta Sans', sans-serif";
-  wrapCardText(ctx, profile.city || "Surabaya", tx, y, 430, 36, 1);
+  const tx = 338, tw = 432;
+  /* Layout dinamis: nama auto-shrink maks 2 baris, posisi sekolah,
+     kota, dan pil nomor mengikuti tinggi field di atasnya. */
+  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
+  ctx.fillText("NAMA ANGGOTA", tx, 230);
+  ctx.fillStyle = "#ffffff";
+  const nameFit = fitCardText(ctx, profile.name || "-", tw, 2, 42, 30, "800", "Sora, sans-serif");
+  let y = 230 + nameFit.size + 6;
+  nameFit.lines.forEach((l) => { ctx.fillText(l, tx, y); y += nameFit.lineHeight; });
+  y += 8;
+  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
+  ctx.fillText("SEKOLAH", tx, y); y += 6;
+  ctx.fillStyle = "#ffffff";
+  const schoolFit = fitCardText(ctx, profile.school || "-", tw, 2, 27, 21, "600", "'Plus Jakarta Sans', sans-serif");
+  y += schoolFit.size;
+  schoolFit.lines.forEach((l) => { ctx.fillText(l, tx, y); y += schoolFit.lineHeight; });
+  y += 8;
+  ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
+  ctx.fillText("KOTA", tx, y); y += 6;
+  ctx.fillStyle = "#ffffff";
+  const cityFit = fitCardText(ctx, profile.city || "Surabaya", tw, 1, 27, 21, "600", "'Plus Jakarta Sans', sans-serif");
+  y += cityFit.size;
+  ctx.fillText(cityFit.lines[0], tx, y);
   const no = memberCardNo(profile);
-  ctx.fillStyle = "#f97316"; roundRectPath(ctx, 338, 528, 430, 58, 16); ctx.fill();
-  ctx.fillStyle = "#0a1f44"; ctx.font = "800 24px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText(no, 362, 566);
+  let pillSize = 24;
+  ctx.font = "800 " + pillSize + "px 'Plus Jakarta Sans', sans-serif";
+  while (pillSize > 18 && ctx.measureText(no).width > tw - 44) {
+    pillSize -= 1;
+    ctx.font = "800 " + pillSize + "px 'Plus Jakarta Sans', sans-serif";
+  }
+  const pillW = Math.min(tw, ctx.measureText(no).width + 44);
+  const pillY = Math.max(500, Math.min(y + 14, 536));
+  ctx.fillStyle = "#f97316"; roundRectPath(ctx, tx, pillY, pillW, 52, 16); ctx.fill();
+  ctx.fillStyle = "#0a1f44";
+  ctx.fillText(no, tx + 22, pillY + 35);
   const qrText = "https://" + SITE_DOMAIN + "/?verifikasi=" + encodeURIComponent(no);
-  const qx = 806, qy = 360, qs = 150;
+  const qx = 806, qy = 326, qs = 150;
   ctx.fillStyle = "#ffffff"; roundRectPath(ctx, qx - 14, qy - 14, qs + 28, qs + 28, 20); ctx.fill();
   if (window.qrcode) {
     const qr = qrcode(0, "M"); qr.addData(qrText); qr.make();
@@ -1893,7 +1943,7 @@ async function drawMemberCard(canvas, profile, side) {
     ctx.fillStyle = "#0a1f44"; ctx.textAlign = "center"; ctx.font = "700 22px 'Plus Jakarta Sans', sans-serif";
     wrapCardText(ctx, SITE_DOMAIN, qx + qs / 2, qy + 66, qs, 28, 3); ctx.textAlign = "left";
   }
-  ctx.fillStyle = "rgba(255,255,255,.78)"; ctx.font = "600 20px 'Plus Jakarta Sans', sans-serif"; ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(255,255,255,.78)"; ctx.font = "600 19px 'Plus Jakarta Sans', sans-serif"; ctx.textAlign = "center";
   ctx.fillText("Pindai untuk verifikasi", qx + qs / 2, qy + qs + 48); ctx.textAlign = "left";
   return canvas;
 }
