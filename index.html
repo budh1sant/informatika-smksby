@@ -1909,10 +1909,10 @@ async function drawMemberCard(canvas, profile, side) {
   /* Layout dinamis: nama auto-shrink maks 2 baris, posisi sekolah,
      kota, dan pil nomor mengikuti tinggi field di atasnya. */
   ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 21px 'Plus Jakarta Sans', sans-serif";
-  ctx.fillText("NAMA ANGGOTA", tx, 230);
+  ctx.fillText("NAMA ANGGOTA", tx, 270);
   ctx.fillStyle = "#ffffff";
-  const nameFit = fitCardText(ctx, profile.name || "-", tw, 3, 36, 23, "800", "Sora, sans-serif");
-  let y = 230 + nameFit.size + 6;
+  const nameFit = fitCardText(ctx, profile.name || "-", tw, 1, 36, 16, "800", "Sora, sans-serif");
+  let y = 270 + nameFit.size + 6;
   nameFit.lines.forEach((l) => { ctx.fillText(l, tx, y); y += nameFit.lineHeight; });
   y += 8;
   ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = "700 20px 'Plus Jakarta Sans', sans-serif";
