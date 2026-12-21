@@ -1030,6 +1030,16 @@ function initSupabase() {
   if (!runtimeConfig.url || !runtimeConfig.key) return true;
   if (!window.supabase || !window.supabase.createClient) return false;
   sb = window.supabase.createClient(runtimeConfig.url, runtimeConfig.key);
+  if (location.hash.includes("type=recovery")) {
+    setTimeout(async () => {
+      const baru = prompt("Buat kata sandi baru (minimal 6 karakter):");
+      if (baru && baru.length >= 6) {
+        const { error } = await sb.auth.updateUser({ password: baru });
+        alert(error ? error.message : "Kata sandi berhasil diganti. Silakan masuk lagi.");
+        history.replaceState(null, "", location.pathname);
+      }
+    }, 800);
+  }
   return true;
 }
 
@@ -2136,7 +2146,8 @@ function pagePortal() {
       '<form id="form-login">' +
       '<label class="field"><span>Email</span><input class="input" name="email" type="email" required autocomplete="email"></label>' +
       '<label class="field"><span>Kata sandi</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>' +
-      '<button class="btn btn-pine" type="submit" style="width:100%">Masuk</button><div id="login-result"></div></form>';
+      '<button class="btn btn-pine" type="submit" style="width:100%">Masuk</button>' +
+      '<button class="btn btn-soft" type="button" id="btn-lupa-sandi" style="width:100%;margin-top:.6rem">Lupa kata sandi</button><div id="login-result"></div></form>';
     const formDaftar =
       '<form id="form-register">' +
       '<label class="field"><span>Nama lengkap *</span><input class="input" name="name" required maxlength="100" autocomplete="name"></label>' +
@@ -3114,6 +3125,16 @@ document.addEventListener("change", async (e) => {
   }
 });
 
+document.addEventListener("click", async (e) => {
+  if (e.target && e.target.id === "btn-lupa-sandi") {
+    const input = document.querySelector('#form-login input[name="email"]');
+    const email = input ? input.value.trim() : "";
+    const box = document.getElementById("login-result");
+    if (!email) { if (box) box.innerHTML = '<div class="note note-err">Isi email dulu, lalu klik Lupa kata sandi.</div>'; return; }
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    if (box) box.innerHTML = error ? '<div class="note note-err">' + esc(error.message) + '</div>' : '<div class="note note-ok">Link reset kata sandi dikirim ke email. Buka email itu, lalu buat kata sandi baru.</div>';
+  }
+});
 document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const form = e.target;
