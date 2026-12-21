@@ -2145,7 +2145,7 @@ function pagePortal() {
     const formMasuk =
       '<form id="form-login">' +
       '<label class="field"><span>Email</span><input class="input" name="email" type="email" required autocomplete="email"></label>' +
-      '<label class="field"><span>Kata sandi</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>' +
+      '<label class="field"><span>Kata sandi</span><span style="display:flex;gap:.5rem"><input class="input" name="password" type="password" required autocomplete="current-password" style="flex:1"><button class="btn btn-soft" type="button" id="btn-lihat-sandi" aria-label="Lihat kata sandi" title="Lihat kata sandi">👁</button></span></label>' +
       '<button class="btn btn-pine" type="submit" style="width:100%">Masuk</button>' +
       '<button class="btn btn-soft" type="button" id="btn-lupa-sandi" style="width:100%;margin-top:.6rem">Lupa kata sandi</button><div id="login-result"></div></form>';
     const formDaftar =
@@ -2337,7 +2337,7 @@ function pagePengelola() {
           '<button class="btn btn-amber" id="btn-demo-admin">Masuk Mode Demo Pengelola</button></div>'
         : '<div class="card"><form id="form-admin-login">' +
           '<label class="field"><span>Email pengelola</span><input class="input" name="email" type="email" required autocomplete="email"></label>' +
-          '<label class="field"><span>Kata sandi</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>' +
+          '<label class="field"><span>Kata sandi</span><span style="display:flex;gap:.5rem"><input class="input" name="password" type="password" required autocomplete="current-password" style="flex:1"><button class="btn btn-soft" type="button" id="btn-lihat-sandi" aria-label="Lihat kata sandi" title="Lihat kata sandi">👁</button></span></label>' +
           '<button class="btn btn-pine" type="submit" style="width:100%">Masuk Panel Pengelola</button><div id="admin-login-result"></div></form>' +
           '<p class="muted" style="font-size:.87rem;margin-top:1rem">Belum punya akun pengelola? Daftar dulu di Portal Anggota, lalu hubungi pengurus untuk dijadikan admin.</p></div>') +
     "</div></section>";
@@ -3133,6 +3133,12 @@ document.addEventListener("click", async (e) => {
     if (!email) { if (box) box.innerHTML = '<div class="note note-err">Isi email dulu, lalu klik Lupa kata sandi.</div>'; return; }
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
     if (box) box.innerHTML = error ? '<div class="note note-err">' + esc(error.message) + '</div>' : '<div class="note note-ok">Link reset kata sandi dikirim ke email. Buka email itu, lalu buat kata sandi baru.</div>';
+  }
+});
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "btn-lihat-sandi") {
+    const input = document.querySelector('#form-login input[name="password"]');
+    if (input) { input.type = input.type === "password" ? "text" : "password"; e.target.textContent = input.type === "password" ? "👁" : "🙈"; }
   }
 });
 document.addEventListener("submit", async (e) => {
